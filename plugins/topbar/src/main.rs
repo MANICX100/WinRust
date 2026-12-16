@@ -162,6 +162,8 @@ const SYS_BAT: i32 = SYS_BAT_W + 8 + SYS_BAT_PCT; // 70: the battery and the per
 const SYS_END: i32 = 2; // air after the last icon, inside the pill
 const CLOCK_PAD: i32 = 10; // air on each side of the clock block
 const CLOCK_MIN: i32 = 72; // a short date ("1/1/2026") must not make the block hug its edges
+const CLOCK_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
+const CLOCK_VALUE: &str = "ShowSecondsInSystemClock";
 const SYS_GRP: i32 = -11; // hover key of the one pill around wifi + volume + battery (they open the same panel)
 const WIN_START: u32 = WM_APP + 10; // posted by the keyboard hook: Win key pressed alone
 const ALT_TAB: u32 = WM_APP + 11; // posted by the keyboard hook: Alt+Tab (wp 1 = Shift held: backwards)
@@ -176,6 +178,7 @@ const WIN_X: u32 = WM_APP + 17; // posted by the keyboard hook: Win+X = our powe
 const TOAST: u32 = WM_APP + 20; // posted by notif::poll: new notifications wait in notif::FRESH
 const NEXT_LANG: u32 = WM_APP + 16; // posted by the keyboard hook: Win+Space with no explorer (wp 1 = Shift held: previous layout)
 const LANG_TIMER: usize = 10; // 9 is the charging animation
+thread_local!(static CLOCK_SECONDS: Cell<bool> = const { Cell::new(false) });
 const LANG_READY: u32 = WM_APP + 21; // a lang worker has a new label
 const TILE_WINDOWS: u32 = WM_APP + 19; // posted by the keyboard hook: Ctrl+Alt+T
 const VOLKEY: u32 = WM_APP + 14; // posted by the keyboard hook: a volume key (wp 0 up, 1 down, 2 mute)
@@ -2036,6 +2039,8 @@ fn refresh_windows() {
 fn refresh_status() {
     let n = TICK.get();
     TICK.set(n + 1);
+    // Follow the Windows taskbar preference without querying the registry during layout or painting.
+    CLOCK_SECONDS.set(winrust_common::reg::get_dword(CLOCK_KEY, CLOCK_VALUE) == Some(1));
     rem::check(); // a reminder that fell due pops up
     unsafe {
         let mut p: SYSTEM_POWER_STATUS = zeroed();
@@ -3121,14 +3126,15 @@ unsafe fn view_sig() -> u64 {
 }
 
 unsafe fn clock_texts() -> (String, String) {
-    clock_texts_of(0x0400) // LOCALE_USER_DEFAULT
+    clock_texts_of(0x0400, CLOCK_SECONDS.get()) // LOCALE_USER_DEFAULT
 }
-/// The time and the date as `locale` (an LCID) formats them: short time without seconds, short date.
-unsafe fn clock_texts_of(locale: u32) -> (String, String) {
+/// Use the user's time format and date, including localized separators and day periods.
+unsafe fn clock_texts_of(locale: u32, seconds: bool) -> (String, String) {
     let mut t: SYSTEMTIME = zeroed();
     GetLocalTime(&mut t);
     let (mut a, mut b) = ([0u16; 40], [0u16; 40]);
-    let n = GetTimeFormatW(locale, 2, &t, null(), a.as_mut_ptr(), 40).max(1) as usize - 1; // TIME_NOSECONDS
+    let flags = if seconds { 0 } else { windows_sys::Win32::Globalization::TIME_NOSECONDS };
+    let n = GetTimeFormatW(locale, flags, &t, null(), a.as_mut_ptr(), 40).max(1) as usize - 1;
     let m = GetDateFormatW(locale, 1, &t, null(), b.as_mut_ptr(), 40).max(1) as usize - 1; // DATE_SHORTDATE
     (String::from_utf16_lossy(&a[..n]), String::from_utf16_lossy(&b[..m]))
 }
@@ -4433,13 +4439,20 @@ unsafe fn click(h: i32, left: bool, mid: bool) {
             let items = vec![
                 fly::MItem::new(t!("Настройка даты и времени", "Adjust date and time", ja: "日付と時刻を調整する", pt: "Ajustar data e hora", es: "Ajustar fecha y hora", de: "Datum und Uhrzeit anpassen", fr: "Régler la date et l’heure", tr: "Tarih ve saati ayarla", tw: "調整日期和時間")),
                 fly::MItem::new(t!("Параметры уведомлений", "Notification settings", ja: "通知の設定", pt: "Configurações de notificação", es: "Configuración de notificaciones", de: "Benachrichtigungseinstellungen", fr: "Paramètres des notifications", tr: "Bildirim ayarları", tw: "通知設定")),
+                fly::MItem::new(t!("Показывать секунды", "Show seconds", ja: "秒を表示", pt: "Mostrar segundos", zh: "显示秒数", es: "Mostrar segundos", de: "Sekunden anzeigen", fr: "Afficher les secondes", tr: "Saniyeleri göster", tw: "顯示秒數", ko: "초 표시")).on(CLOCK_SECONDS.get()),
             ];
             fly::menu(tip_cx(&bar_layout(BAR.load(Relaxed) as HWND), CLOCK), None, items, |i| {
                 if i == 0 {
                     // the classic applet opens at once with or without Explorer; the Settings page needs Explorer started first
                     let _ = Command::new("control.exe").arg("timedate.cpl").creation_flags(NO_WINDOW).spawn();
-                } else {
+                } else if i == 1 {
                     open(&wide("ms-settings:notifications"));
+                } else if i == 2 {
+                    let seconds = !CLOCK_SECONDS.get();
+                    if winrust_common::reg::set_dword(CLOCK_KEY, CLOCK_VALUE, u32::from(seconds)) {
+                        CLOCK_SECONDS.set(seconds);
+                        repaint_if_changed(BAR.load(Relaxed) as HWND, true);
+                    }
                 }
             });
         }
@@ -5198,8 +5211,7 @@ mod tests {
         assert_eq!(super::sane_edge(-20, 1080), 0);
     }
 
-    /// The clock cell is measured from the time and the date in the bar's own fonts, so the air around the block is the
-    /// same in every language, and the date of a locale still fits (no ellipsis, no clipped slash).
+    /// Both time formats and the date must fit the clock cell at the bar's own font size.
     #[test]
     fn clock_cell_fits_every_locale() {
         use super::*;
@@ -5208,8 +5220,9 @@ mod tests {
             SCALE.set(2.0); // the 200 % case, the tightest one: everything else scales with it
             let [_, f_date, _, f_time] = bar_fonts(); // the fonts the bar paints the clock with
             let dc = CreateCompatibleDC(null_mut());
-            for (locale, name) in LOCALES {
-                let (tm, dt) = clock_texts_of(locale);
+            for (locale, name, seconds) in LOCALES.into_iter().flat_map(|(l, n)| [(l, n, false), (l, n, true)]) {
+                let (tm, dt) = clock_texts_of(locale, seconds);
+                assert!(!tm.is_empty() && !dt.is_empty(), "{name}: empty clock");
                 let (tw, dw) = (text_size(dc, f_time, &tm).0, text_size(dc, f_date, &dt).0);
                 let w = clock_cell_w(tw, dw);
                 assert!(tw <= w - 2 * sc(CLOCK_PAD), "{name}: the time {tm} does not fit its cell");
