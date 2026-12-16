@@ -153,7 +153,7 @@ struct App {
     hover: Option<usize>, // the clickable row under the pointer
     prompt: Option<Prompt>, // the bottom bar asks for a Wi-Fi password or a hidden network's name
     edit: isize,            // its text field (HWND), 0 when no prompt
-    brush: isize,           // the field's background brush
+    app_query: String,      // lowercase search text on the Apps page
     msg: Option<String>,    // a Wi-Fi status shown in the bottom bar
     connecting: Option<(String, String, bool)>, // (SSID, profile, profile made just now): waiting for the result
     ticks: u32,             // network refreshes since start: every 8th also scans
@@ -700,16 +700,25 @@ fn app_info(a: &ext::App) -> String {
     [a.version.clone(), size, date].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ")
 }
 
-fn apps_rows(list: &[ext::App]) -> Vec<Row> {
-    let mut rows = vec![Row::Header(tf!("Установленные программы: {}", "Installed programs: {}", ja: "インストール済みのプログラム: {}", pt: "Programas instalados: {}", zh: "已安装程序：{}", es: "Programas instalados: {}", de: "Installierte Programme: {}", fr: "Programmes installés : {}", tr: "Kurulu programlar: {}", tw: "已安裝程式：{}", list.len()))];
-    let by_date = BY_DATE.load(std::sync::atomic::Ordering::Relaxed);
+fn filter_apps(a: &mut App, text: &str) {
+    a.app_query = text.trim().to_lowercase();
+    // A different app can now occupy the same row. Require a fresh confirmation.
+    (a.scroll, a.hover, a.armed) = (0, None, None);
+}
+
+fn apps_rows(apps: &[ext::App], query: &str, by_date: bool) -> Vec<Row> {
+    let mut list: Vec<_> = apps.iter().filter(|a| query.is_empty() || a.search_name.contains(query)).collect();
+    let count = if query.is_empty() { apps.len().to_string() } else { format!("{} / {}", list.len(), apps.len()) };
+    let mut rows = vec![Row::Header(tf!("Установленные программы: {}", "Installed programs: {}", ja: "インストール済みのプログラム: {}", pt: "Programas instalados: {}", zh: "已安装程序：{}", es: "Programas instalados: {}", de: "Installierte Programme: {}", fr: "Programmes installés : {}", tr: "Kurulu programlar: {}", tw: "已安裝程式：{}", count))];
     let order = if by_date { t!("по дате установки", "install date", ja: "インストール日", pt: "data de instalação", zh: "安装日期", es: "fecha de instalación", de: "nach Installationsdatum", fr: "date d’installation", tr: "kurulum tarihi", tw: "安裝日期") } else { t!("по имени", "name", ja: "名前", pt: "nome", zh: "名称", es: "nombre", de: "nach Name", fr: "nom", tr: "ad", tw: "名稱") };
     rows.push(Row::Item(t!("Сортировка", "Sort by", ja: "並べ替え", pt: "Classificar por", zh: "排序方式", es: "Ordenar por", de: "Sortieren nach", fr: "Trier par", tr: "Sırala", tw: "排序方式").into(), order.into(), Cmd::AppsSort));
-    let mut list: Vec<&ext::App> = list.iter().collect();
+    if list.is_empty() && !query.is_empty() {
+        rows.push(Row::Info(t!("Ничего не найдено", "No matching apps", ja: "該当するアプリはありません", pt: "Nenhum aplicativo encontrado", zh: "没有匹配的应用", es: "No se encontraron aplicaciones", de: "Keine passenden Apps", fr: "Aucune application trouvée", tr: "Eşleşen uygulama yok", tw: "沒有符合的應用程式", ko: "일치하는 앱 없음").into(), String::new()));
+    }
     if by_date {
         list.sort_by(|a, b| b.date.cmp(&a.date)); // newest first, undated last
     }
-    rows.extend(list.into_iter().take(400).map(|a| Row::Item(a.name.clone(), app_info(a), Cmd::Uninstall(a.uninstall.clone()))));
+    rows.extend(list.into_iter().map(|a| Row::Item(a.name.clone(), app_info(a), Cmd::Uninstall(a.uninstall.clone()))));
     rows
 }
 
@@ -775,7 +784,10 @@ fn dynamic(page: usize, apps: &mut Option<Vec<ext::App>>) -> Option<Vec<Row>> {
         2 => Some(power_rows()),
         NET_PAGE => Some(network_rows()),
         BT_PAGE => Some(bt_rows()),
-        APPS_PAGE => Some(apps_rows(apps.get_or_insert_with(ext::programs))),
+        APPS_PAGE => {
+            let list = apps.get_or_insert_with(ext::programs);
+            Some(APP.with_borrow(|a| apps_rows(list, &a.app_query, BY_DATE.load(std::sync::atomic::Ordering::Relaxed))))
+        }
         WU_PAGE => Some(wu_rows()),
         MENU_PAGE => Some(menu_rows()),
         _ => None,
@@ -1136,18 +1148,30 @@ unsafe fn paint(hwnd: HWND) {
             }
             let Some(pg) = a.pages.get(a.page) else { return };
             let (cl, cr) = col(cw, a.dpi);
-            text(mem, title, &pg.title, RECT { left: cl + p(4), top: p(18), right: cr, bottom: p(70) }, t.fg, DT_LEFT);
+            let mut title_right = cr;
+            if a.page == APPS_PAGE && !GetDlgItem(hwnd, APP_SEARCH).is_null() {
+                let (box_r, ed) = search_rect(cw, a.dpi);
+                title_right = box_r.left - p(12);
+                shape(mem, box_r, t.card, rd(12));
+                text(mem, icon, "\u{E721}", RECT { right: box_r.left + p(36), ..box_r }, t.dim, DT_CENTER);
+                if ed.left - box_r.left > p(40) {
+                    let label = t!("Поиск", "Search", ja: "検索", pt: "Buscar", zh: "搜索", es: "Buscar", de: "Suche", fr: "Rechercher", tr: "Ara", tw: "搜尋", ko: "검색");
+                    text(mem, small, label, RECT { left: box_r.left + p(34), right: ed.left - p(3), ..box_r }, t.dim, DT_LEFT);
+                }
+                shape(mem, RECT { left: box_r.left + p(6), top: box_r.bottom - p(2), right: box_r.right - p(6), ..box_r }, t.accent, 0);
+            }
+            text(mem, title, &pg.title, RECT { left: cl + p(4), top: p(18), right: title_right, bottom: p(70) }, t.fg, DT_LEFT);
             // rows scroll under the title: nothing is drawn above their top edge
             let saved = SaveDC(mem);
             IntersectClipRect(mem, p(SIDE) + 1, p(ROWS_TOP - 8), cw, ch);
             let scroll = a.scroll.min(max_scroll(pg.rows.len(), ch * 96 / a.dpi.max(1)));
             let n = pg.rows.len();
             let is_head = |i: usize| matches!(pg.rows.get(i), Some(Row::Header(_)));
-            for (i, row) in pg.rows.iter().enumerate() {
+            for (i, row) in pg.rows.iter().enumerate().skip(((scroll - 8) / ROW_H).max(0) as usize) {
                 let y = p(ROWS_TOP + ROW_H * i as i32 - scroll);
                 let r = RECT { left: cl, top: y, right: cr, bottom: y + p(ROW_H) };
-                if r.bottom < 0 || r.top > ch {
-                    continue;
+                if r.top > ch {
+                    break;
                 }
                 if let Row::Header(s) = row {
                     text(mem, section, s, RECT { left: cl + p(16), top: r.bottom - p(30), right: cr, bottom: r.bottom - p(8) }, t.dim, DT_LEFT);
@@ -1537,7 +1561,13 @@ unsafe fn refresh_page(hwnd: HWND) {
 unsafe fn goto(hwnd: HWND, i: usize) {
     unsafe {
         close_prompt(hwnd);
+        let search = GetDlgItem(hwnd, APP_SEARCH);
+        if !search.is_null() {
+            SetFocus(hwnd);
+            DestroyWindow(search);
+        }
         APP.with_borrow_mut(|a| {
+            a.app_query.clear();
             (a.pick, a.armed) = (None, None);
             (a.page, a.scroll, a.hover) = (i, 0, None);
             if i == APPS_PAGE {
@@ -1545,6 +1575,7 @@ unsafe fn goto(hwnd: HWND, i: usize) {
             }
         });
         match i {
+            APPS_PAGE => open_app_search(hwnd),
             NET_PAGE => {
                 wifi::scan();
                 hotspot::refresh(ping);
@@ -1633,7 +1664,6 @@ unsafe fn run_cmd(hwnd: HWND, label: &str, cmd: Cmd) {
                     }
                     Cmd::AppsSort => {
                         BY_DATE.fetch_xor(true, std::sync::atomic::Ordering::Relaxed);
-                        ping();
                     }
                     Cmd::Install | Cmd::InstallPicked => {
                         wu::install(matches!(c, Cmd::InstallPicked), ping);
@@ -1671,6 +1701,34 @@ fn bar(cw: i32, ch: i32, dpi: i32) -> (RECT, RECT) {
     (r, e)
 }
 
+const APP_SEARCH: i32 = 101;
+
+// Keep the search box in the fixed title area when the list scrolls.
+fn search_rect(cw: i32, dpi: i32) -> (RECT, RECT) {
+    let p = |n: i32| n * dpi / 96;
+    let (l, right) = col(cw, dpi);
+    let width = ((right - l) / 2).min(p(320));
+    let r = RECT { left: right - width, top: p(24), right, bottom: p(64) };
+    let indent = if width >= p(244) { 110 } else { 34 };
+    (r, RECT { left: r.left + p(indent), top: p(34), right: right - p(8), bottom: p(56) })
+}
+
+unsafe fn open_app_search(hwnd: HWND) {
+    unsafe {
+        let mut rc: RECT = std::mem::zeroed();
+        GetClientRect(hwnd, &mut rc);
+        let (dpi, font) = APP.with_borrow(|a| (a.dpi, a.fonts[0]));
+        let (_, e) = search_rect(rc.right, dpi);
+        let style = WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL as u32;
+        let ed = CreateWindowExW(0, wide("EDIT").as_ptr(), null(), style, e.left, e.top, e.right - e.left, e.bottom - e.top, hwnd, APP_SEARCH as HMENU, GetModuleHandleW(null()), null());
+        if ed.is_null() { return; }
+        SendMessageW(ed, WM_SETFONT, font as usize, 0);
+        SendMessageW(ed, EM_LIMITTEXT, 256, 0);
+        EDIT_PROC.store(SetWindowLongPtrW(ed, GWLP_WNDPROC, edit_proc as *const () as isize), std::sync::atomic::Ordering::Relaxed);
+        SetFocus(ed);
+    }
+}
+
 const WM_EDIT_KEY: u32 = 0x8000 + 2; // WM_APP + 2: Enter or Esc in the prompt's field (wParam = the key)
 const EM_LIMITTEXT: u32 = 0xC5;
 const EM_SETSEL: u32 = 0xB1;
@@ -1680,12 +1738,21 @@ static EDIT_PROC: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsiz
 /// The field's own procedure, which keeps Enter and Esc (a single-line edit only beeps at them) for the window.
 unsafe extern "system" fn edit_proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     unsafe {
+        if msg == WM_KEYDOWN && GetDlgCtrlID(h) == APP_SEARCH {
+            match wp as u16 {
+                VK_ESCAPE if GetWindowTextLengthW(h) > 0 => { SetWindowTextW(h, wide("").as_ptr()); return 0; }
+                VK_RETURN => { SetFocus(GetParent(h)); return 0; }
+                VK_ESCAPE | VK_UP | VK_DOWN => { PostMessageW(GetParent(h), msg, wp, lp); return 0; }
+                VK_F | VK_A if GetKeyState(VK_CONTROL as i32) < 0 => { SendMessageW(h, EM_SETSEL, 0, -1); return 0; }
+                _ => {}
+            }
+        }
         match msg {
             WM_KEYDOWN if wp == VK_RETURN as usize || wp == VK_ESCAPE as usize => {
                 PostMessageW(GetParent(h), WM_EDIT_KEY, wp, 0); // posted: the field is destroyed there
                 0
             }
-            WM_CHAR if wp == 13 || wp == 27 => 0,
+            WM_CHAR if wp == 13 || wp == 27 || (matches!(wp, 1 | 6) && GetDlgCtrlID(h) == APP_SEARCH) => 0,
             _ => CallWindowProcW(std::mem::transmute::<isize, WNDPROC>(EDIT_PROC.load(std::sync::atomic::Ordering::Relaxed)), h, msg, wp, lp),
         }
     }
@@ -1895,6 +1962,11 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
         if msg == winrust_common::style::msg() {
             winrust_common::style::reload(); // the style changed in the topbar menu: repaint in it
             frame(hwnd);
+            refresh_fonts();
+            let search = GetDlgItem(hwnd, APP_SEARCH);
+            if !search.is_null() {
+                SendMessageW(search, WM_SETFONT, APP.with_borrow(|a| a.fonts[0]) as usize, 1);
+            }
             InvalidateRect(hwnd, null(), 0);
             return 0;
         }
@@ -1907,25 +1979,29 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
             WM_SIZE | WM_SETTINGCHANGE => {
                 clamp_scroll(hwnd, 0);
                 let (ed, dpi) = APP.with_borrow(|a| (a.edit, a.dpi));
-                if ed != 0 {
+                let search = GetDlgItem(hwnd, APP_SEARCH);
+                if ed != 0 || !search.is_null() {
                     let mut rc: RECT = std::mem::zeroed();
                     GetClientRect(hwnd, &mut rc);
-                    let (_, e) = bar(rc.right, rc.bottom, dpi);
-                    MoveWindow(ed as HWND, e.left, e.top, e.right - e.left, e.bottom - e.top, 1);
+                    let (field, e) = if ed != 0 { (ed as HWND, bar(rc.right, rc.bottom, dpi).1) } else { (search, search_rect(rc.right, dpi).1) };
+                    MoveWindow(field, e.left, e.top, e.right - e.left, e.bottom - e.top, 1);
                 }
                 InvalidateRect(hwnd, null(), 0); // a changed theme repaints in it
                 0
             }
+            WM_COMMAND if wp & 0xffff == APP_SEARCH as usize && wp >> 16 == EN_CHANGE as usize && lp != 0 && GetDlgItem(hwnd, APP_SEARCH) == lp as HWND => {
+                let text = edit_text(lp);
+                APP.with_borrow_mut(|a| filter_apps(a, &text));
+                refresh_page(hwnd);
+                0
+            }
             WM_CTLCOLOREDIT => {
                 let t = theme();
+                let bg = if GetDlgCtrlID(lp as HWND) == APP_SEARCH { t.card } else { t.bg };
                 SetTextColor(wp as HDC, t.fg);
-                SetBkColor(wp as HDC, t.bg);
-                let b = CreateSolidBrush(t.bg);
-                let old = APP.with_borrow_mut(|a| std::mem::replace(&mut a.brush, b as isize));
-                if old != 0 {
-                    DeleteObject(old as _);
-                }
-                b as LRESULT
+                SetBkColor(wp as HDC, bg);
+                SetDCBrushColor(wp as HDC, bg);
+                GetStockObject(DC_BRUSH) as LRESULT
             }
             WM_EDIT_KEY => {
                 if wp == VK_RETURN as usize {
@@ -2111,8 +2187,16 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
             WM_LBUTTONDOWN => {
                 let mut rc: RECT = std::mem::zeroed();
                 GetClientRect(hwnd, &mut rc);
-                // an open list takes the click: an item is chosen, anywhere else only closes it
                 let (x, y) = ((lp & 0xFFFF) as i16 as i32, (lp >> 16) as i16 as i32);
+                let search = GetDlgItem(hwnd, APP_SEARCH);
+                if !search.is_null() {
+                    let r = search_rect(rc.right, APP.with_borrow(|a| a.dpi)).0;
+                    if PtInRect(&r, POINT { x, y }) != 0 {
+                        SetFocus(search);
+                        return 0;
+                    }
+                }
+                // an open list takes the click: an item is chosen, anywhere else only closes it
                 if let Some(picked) = APP.with_borrow_mut(|a| {
                     let it = pick_item(a, rc.right, rc.bottom, x, y);
                     a.pick.take().map(|pk| it.map(|i| (pk.op, i)))
@@ -2129,7 +2213,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
                         a.msg = None;
                     }
                 });
-                match click((lp & 0xFFFF) as i16 as i32, (lp >> 16) as i16 as i32, rc.right) {
+                match click(x, y, rc.right) {
                     Some(Act::Do(Op::Radio)) => {
                         wifi::set_radio(!RADIO.get().is_some_and(|r| r.0));
                         SetTimer(hwnd, 2, 1500, None);
@@ -2192,6 +2276,16 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
             }
             WM_KEYDOWN => {
                 match wp as u16 {
+                    VK_F if GetKeyState(VK_CONTROL as i32) < 0 && APP.with_borrow(|a| a.page == APPS_PAGE) => {
+                        let search = GetDlgItem(hwnd, APP_SEARCH);
+                        SetFocus(search);
+                        SendMessageW(search, EM_SETSEL, 0, -1);
+                    }
+                    VK_ESCAPE if APP.with_borrow(|a| a.page == APPS_PAGE && !a.app_query.is_empty()) => {
+                        let search = GetDlgItem(hwnd, APP_SEARCH);
+                        SetWindowTextW(search, wide("").as_ptr());
+                        SetFocus(search);
+                    }
                     VK_ESCAPE | VK_UP | VK_DOWN | VK_RETURN if APP.with_borrow(|a| a.pick.is_some()) => {
                         // keys in an open list: arrows move, Enter chooses, Esc closes
                         let key = wp as u16;
@@ -2285,6 +2379,47 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn program(name: &str, date: &str) -> ext::App {
+        ext::App {
+            name: name.into(), search_name: name.to_lowercase(), date: date.into(),
+            uninstall: format!("remove {name}"), version: String::new(), kb: 0,
+        }
+    }
+
+    #[test]
+    fn app_search_keeps_actions_with_their_names_and_resets_confirmation() {
+        let apps = [program("Alpha Éditeur", "20240101"), program("Beta", ""), program("Éditeur Pro", "20250101")];
+        let mut a = App { scroll: 120, armed: Some("Beta".into()), hover: Some(2), ..App::default() };
+        filter_apps(&mut a, "  ÉDIT  ");
+        assert_eq!((a.scroll, a.armed, a.hover), (0, None, None));
+        for (by_date, first) in [(false, "Alpha Éditeur"), (true, "Éditeur Pro")] {
+            let rows = apps_rows(&apps, &a.app_query, by_date);
+            assert_eq!(rows.len(), 4);
+            assert!(matches!(&rows[0], Row::Header(s) if s.contains("2 / 3")));
+            assert!(matches!(&rows[2], Row::Item(name, _, Cmd::Uninstall(cmd)) if name == first && cmd == &format!("remove {first}")));
+        }
+    }
+
+    #[test]
+    fn search_includes_late_entries_and_no_match_is_inert() {
+        let apps: Vec<_> = (0..501).map(|i| program(&format!("Tool {i:03}"), "")).collect();
+        assert_eq!(apps_rows(&apps, "", false).len(), 503);
+        assert!(matches!(&apps_rows(&apps, "500", false)[2], Row::Item(name, _, _) if name == "Tool 500"));
+        assert!(matches!(&apps_rows(&apps, "missing", false)[..], [Row::Header(_), Row::Item(_, _, Cmd::AppsSort), Row::Info(_, _)]));
+    }
+
+    #[test]
+    fn search_stays_in_the_title_area_at_different_scales() {
+        for dpi in [96, 120, 144, 192] {
+            for width in [560, 720, 940, 1600] {
+                let cw = width * dpi / 96;
+                let (r, e) = search_rect(cw, dpi);
+                assert!(r.left > col(cw, dpi).0 && r.right <= cw && r.bottom < (ROWS_TOP - 8) * dpi / 96);
+                assert!(r.left < e.left && e.left < e.right && e.right < r.right && r.top < e.top && e.bottom < r.bottom);
+            }
+        }
+    }
 
     #[test]
     fn toggle_state_follows_value_and_default() {

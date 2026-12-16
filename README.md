@@ -5,7 +5,7 @@
 <p align="center"><b>Your Windows, minus the bloat.</b><br>The taskbar, File Explorer, file search and Task Manager rebuilt in Rust: native, tiny and fast.</p>
 
 <p align="center">
-  <a href="https://github.com/MANICX100/WinRust/releases/tag/v0.8.3-preview.1"><img src="https://img.shields.io/badge/fork-v0.8.3--preview.1-B7410E?style=for-the-badge&logo=github" alt="Fork preview 1"></a>
+  <a href="https://github.com/MANICX100/WinRust/releases/tag/v0.8.3-preview.2"><img src="https://img.shields.io/badge/fork-v0.8.3--preview.2-B7410E?style=for-the-badge&logo=github" alt="Fork preview 2"></a>
   <a href="https://github.com/MANICX100/WinRust/releases"><img src="https://img.shields.io/github/downloads/MANICX100/WinRust/total?style=for-the-badge&label=downloads&color=0078D4" alt="Fork downloads"></a>
   <a href="https://github.com/Lemxy/WinRust/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/Lemxy/WinRust/build.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=upstream%20build" alt="Upstream build"></a>
   <a href="https://discord.gg/5H4r7kBsxP"><img src="https://img.shields.io/badge/Discord-join-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Discord"></a>
@@ -20,7 +20,7 @@
 
 <p align="center">
   <a href="#install-the-full-manicx100-fork"><b>Install the MANICX100 fork</b></a> ·
-  <a href="https://github.com/MANICX100/WinRust/releases/tag/v0.8.3-preview.1">Preview downloads</a> ·
+  <a href="https://github.com/MANICX100/WinRust/releases/tag/v0.8.3-preview.2">Preview downloads</a> ·
   <a href="#install">Upstream install</a> ·
   <a href="#what-gets-installed">What's inside</a> ·
   <a href="#community">Community</a> ·
@@ -45,7 +45,7 @@
 
 ## Install the full MANICX100 fork
 
-[Preview 1 for Windows 10 and 11 x64](https://github.com/MANICX100/WinRust/releases/tag/v0.8.3-preview.1) bundles **Topbar 1**, **Explorer 2**, **Disk 2** and **Photo Viewer 1** with the unchanged WinRust 0.8.3 tools. The installer updates those four components if already installed in their standard 0.8.3 locations, then installs the missing tools.
+[Preview 2 for Windows 10 and 11 x64](https://github.com/MANICX100/WinRust/releases/tag/v0.8.3-preview.2) bundles **Topbar 1**, **Explorer 2**, **Disk 2**, **Photo Viewer 1** and **Settings with app search** with the remaining WinRust 0.8.3 tools. The installer updates those five components if already installed in their standard 0.8.3 locations, then installs the missing tools.
 
 > [!WARNING]
 > **Save your work and finish file transfers first.** This unattended install can close running WinRust apps. It replaces the taskbar, Start menu, desktop, folder windows and Task Manager, disables Windows Search where available and changes some services and your PowerShell profile. WinTools redirects Notepad, Calculator, Registry Editor, Event Viewer, Device Manager, Disk Management and Windows Media Player. The command skips `purge` and `debloat`. [Review the changes](#what-gets-installed) or [see how to undo them](#remove).
@@ -53,14 +53,15 @@
 Open **64-bit PowerShell as Administrator** and paste this single line. It verifies the unsigned installer against the pinned SHA-256 before running it.
 
 ```powershell
-& { $ErrorActionPreference='Stop'; $d=New-Item -ItemType Directory -Path "$env:ProgramFiles\WinRust-$([guid]::NewGuid())"; $p="$($d.FullName)\WinRust.exe"; try { Invoke-WebRequest -UseBasicParsing 'https://github.com/MANICX100/WinRust/releases/download/v0.8.3-preview.1/WinRust.exe' -OutFile $p; if ((Get-FileHash $p -Algorithm SHA256).Hash -ne '6D802A339C1B10ECE6C283518836E786FF02AF4F0F523F5DEBA07F2897F91C02') { throw 'WinRust checksum mismatch' }; foreach ($n in 'topbar','rust-explorer','wiztree','photoview') { $dir=if ($n -eq 'wiztree') {'winrust-disk'} else {$n}; if (Test-Path "$env:ProgramFiles\$dir\$n.exe") { & $p update $n | Out-Host; if ($LASTEXITCODE) { throw "Update failed for $n" } } }; & $p install all rust-explorer wintools --yes | Out-Host; if ($LASTEXITCODE) { throw 'Check the WinRust install log' }; Start-Process 'ms-settings:defaultapps' } finally { [IO.File]::Delete($p); $d.Delete() } }
+& { $ErrorActionPreference='Stop'; $d=New-Item -ItemType Directory -Path "$env:ProgramFiles\WinRust-$([guid]::NewGuid())"; $p="$($d.FullName)\WinRust.exe"; try { Invoke-WebRequest -UseBasicParsing 'https://github.com/MANICX100/WinRust/releases/download/v0.8.3-preview.2/WinRust.exe' -OutFile $p; if ((Get-FileHash $p -Algorithm SHA256).Hash -ne 'F09BFE81348CADE334D75A0F8BDD8996882B1404D1AF28C6B2C952A028663C61') { throw 'WinRust checksum mismatch' }; foreach ($n in 'topbar','rust-explorer','wiztree','photoview','rust-settings') { $dir=if ($n -eq 'wiztree') {'winrust-disk'} else {$n}; if (Test-Path "$env:ProgramFiles\$dir\$n.exe") { & $p update $n | Out-Host; if ($LASTEXITCODE) { throw "Update failed for $n" } } }; & $p install all rust-explorer wintools --yes | Out-Host; if ($LASTEXITCODE) { throw 'Check the WinRust install log' }; Start-Process 'ms-settings:defaultapps' } finally { [IO.File]::Delete($p); $d.Delete() } }
 ```
 
 - **Photo defaults** — In the [Default apps](https://support.microsoft.com/en-us/windows/apps/change-default-apps-in-windows) window that opens, choose **WinRust Photo Viewer** for the image types you want. Windows keeps your existing choices until you change them.
+- **Find installed apps** — Open **Win+I → Apps** and type part of an app name. **Ctrl+F** selects the search text. **Esc** clears it. Results show the match count and follow your selected sort order.
 - **Other tools** — Press **Ctrl+Shift+Esc** for WinRust Task Manager, **Alt+Space** for Search and **Win+I** for Settings. Open **WinRust Disk** from Start to scan disk usage. It has no Windows file association to replace.
 - **Updates and recovery** — Automatic updates still follow upstream and can replace these previews. To keep this build, run `& "$env:ProgramFiles\WinRust\WinRust.exe" autoupdate off` in admin PowerShell and check the [fork releases](https://github.com/MANICX100/WinRust/releases) for updates. If a component fails, check `%ProgramData%\plugin-launcher\install.log`. [Remove WinRust](#remove) restores Windows defaults.
 
-To download the installer with Scoop and choose components yourself, run `scoop install https://github.com/MANICX100/WinRust/releases/download/v0.8.3-preview.1/winrust-preview.json`. Launch `winrust-preview` as administrator to open the wizard.
+To download the installer with Scoop and choose components yourself, run `scoop install https://github.com/MANICX100/WinRust/releases/download/v0.8.3-preview.2/winrust-preview.json`. Launch `winrust-preview` as administrator to open the wizard.
 
 ## Why WinRust
 
