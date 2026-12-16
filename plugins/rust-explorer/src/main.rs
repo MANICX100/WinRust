@@ -1331,37 +1331,59 @@ fn reset_thumbs() {
     unsafe { ImageList_Remove(himl as _, -1) };
 }
 
-/// Bytes under `p`, not following junctions or symlinks (they point elsewhere, often back up the tree); stops when `stale`.
-fn tree_size(p: &std::path::Path, stale: &dyn Fn() -> bool) -> u64 {
+/// Walk in small batches. A fast SSD can otherwise drive hundreds of thousands
+/// of metadata operations just by pausing on Home. Share the budget across rows.
+fn tree_size(p: &Path, stale: impl Fn() -> bool, budget: &mut usize) -> Option<u64> {
     const REPARSE: u32 = 0x400; // FILE_ATTRIBUTE_REPARSE_POINT
-    let Ok(rd) = fs::read_dir(p) else { return 0 };
-    let mut n = 0;
-    for e in rd.flatten() {
-        if stale() { return n; }
-        let Ok(m) = e.metadata() else { continue };
-        if m.file_attributes() & REPARSE != 0 { continue; }
-        n += if m.is_dir() { tree_size(&e.path(), stale) } else { m.len() };
+    if stale() || fs::symlink_metadata(p).ok()?.file_attributes() & REPARSE != 0 { return None; }
+    let mut dirs = vec![p.to_path_buf()];
+    let mut n = 0u64;
+    while let Some(path) = dirs.pop() {
+        if *budget == 0 {
+            std::thread::sleep(std::time::Duration::from_millis(12));
+            *budget = 32;
+        }
+        *budget -= 1;
+        if stale() { return None; }
+        let Ok(rd) = fs::read_dir(path) else { continue };
+        for e in rd.flatten() {
+            if stale() { return None; }
+            let Ok(m) = e.metadata() else { continue };
+            if m.file_attributes() & REPARSE != 0 { continue; }
+            if m.is_dir() { dirs.push(e.path()); } else { n = n.saturating_add(m.len()); }
+        }
     }
-    n
+    Some(n)
 }
 
 /// Fills the Size column of the folders in `dir` in the background, one folder at a time; a new listing stops it.
 /// shortcut: walks with read_dir (no MFT, no cache); a drive root or spinning HDD is skipped so navigating folders
 /// does not saturate mechanical disks with recursive seeks.
 fn folder_sizes(h: HWND, dir: PathBuf, names: Vec<String>) {
-    if desk() || dir.parent().is_none() || names.is_empty() || jobs::seek_penalty(&dir) { return; }
+    if desk() || dir.parent().is_none() || names.is_empty() || this_pc(&dir) || sh::is_portable(&dir)
+        || dir.to_string_lossy().starts_with(r"\\") { return; }
     static DIRSIZE_TX: std::sync::OnceLock<std::sync::mpsc::Sender<(u32, usize, PathBuf, Vec<String>)>> = std::sync::OnceLock::new();
     let tx = DIRSIZE_TX.get_or_init(|| {
         let (tx, rx) = std::sync::mpsc::channel::<(u32, usize, PathBuf, Vec<String>)>();
         std::thread::spawn(move || {
+            use windows_sys::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_MODE_BACKGROUND_BEGIN};
+            unsafe { SetThreadPriority(GetCurrentThread(), THREAD_MODE_BACKGROUND_BEGIN) };
             for (era, hw, dir, names) in rx {
                 let stale = || GEN.load(Relaxed) != era;
                 if stale() { continue; }
+                // Skip transient views and keep even the storage probe off the UI thread.
+                std::thread::sleep(std::time::Duration::from_millis(250));
+                if stale() || jobs::seek_penalty(&dir) { continue; }
+                let mut budget = 32;
                 for name in names {
                     if stale() { break; }
-                    let n = tree_size(&dir.join(&name), &stale);
+                    let Some(n) = tree_size(&dir.join(&name), stale, &mut budget) else { continue };
                     if stale() { break; }
-                    unsafe { PostMessageW(hw as HWND, WM_DIRSIZE, Box::into_raw(Box::new((era, name, n))) as usize, 0) };
+                    let reply = Box::into_raw(Box::new((era, name, n)));
+                    if unsafe { PostMessageW(hw as HWND, WM_DIRSIZE, reply as usize, 0) } == 0 {
+                        unsafe { drop(Box::from_raw(reply)) };
+                        break;
+                    }
                 }
             }
         });
@@ -3333,7 +3355,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
             // Alt+F4 on the desktop or its icon list (Windows passes it up to us) ends up here. Like Explorer's desktop it
             // offers to shut down; DefWindowProcW would destroy the desktop, wallpaper and icons included (#189)
             WM_CLOSE if desk() => { power::ask(); 0 }
-            WM_DESTROY => { if !desk() { save_place(h); } shellwin::revoke(); PostQuitMessage(0); 0 }
+            WM_DESTROY => { GEN.fetch_add(1, Relaxed); if !desk() { save_place(h); } shellwin::revoke(); PostQuitMessage(0); 0 }
             _ => DefWindowProcW(h, m, wp, lp),
         }
     }
@@ -3470,6 +3492,27 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn folder_sizes_yield_between_batches_and_drop_cancelled_totals() {
+        let root = env::temp_dir().join(format!("rx-totals-{}", std::process::id()));
+        fs::create_dir(&root).unwrap();
+        fs::create_dir(root.join("nested")).unwrap();
+        fs::write(root.join("a"), b"abc").unwrap();
+        fs::write(root.join("nested/b"), b"de").unwrap();
+        let mut budget = 1;
+        let total = tree_size(&root, || false, &mut budget);
+        let remaining = budget;
+        let calls = std::cell::Cell::new(0);
+        let cancelled = tree_size(&root, || calls.replace(calls.get() + 1) > 2, &mut budget);
+        fs::remove_file(root.join("nested/b")).unwrap();
+        fs::remove_file(root.join("a")).unwrap();
+        fs::remove_dir(root.join("nested")).unwrap();
+        fs::remove_dir(root).unwrap();
+        assert_eq!(total, Some(5));
+        assert_eq!(remaining, 31);
+        assert_eq!(cancelled, None);
+    }
+
     #[test]
     fn terminal_shortcut_only_takes_a_plain_backtick_in_the_file_list() {
         let list = std::ptr::dangling_mut();
