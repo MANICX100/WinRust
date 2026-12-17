@@ -2,6 +2,21 @@
 
 <h1 align="center">WinRust</h1>
 
+## MANICX100 Windows previews
+
+[![Fork releases](https://img.shields.io/badge/Windows-x64-blue)](https://github.com/MANICX100/WinRust/releases) [![Preview builds](https://github.com/MANICX100/WinRust/actions/workflows/windows-previews.yml/badge.svg?branch=feat%2Fstart-admin-launch)](https://github.com/MANICX100/WinRust/actions/workflows/windows-previews.yml) [![Rust](https://img.shields.io/badge/Rust-MSVC-orange)](https://www.rust-lang.org/tools/install) [![License](https://img.shields.io/badge/license-MIT%20or%20Apache--2.0-green)](LICENSE-MIT) [![Downloads](https://img.shields.io/github/downloads/MANICX100/WinRust/total)](https://github.com/MANICX100/WinRust/releases)
+
+These are standalone builds from separate branches. Each command installs one application with Scoop. Installing a standalone copy leaves the active Windows shell and registered file handlers unchanged. The [complete preview installer](https://github.com/MANICX100/WinRust/tree/main#readme) is maintained separately.
+
+| Preview | Install in PowerShell |
+|---|---|
+| [Explorer](https://github.com/MANICX100/WinRust/releases/tag/v0.8.5-explorer.1) | `scoop install https://github.com/MANICX100/WinRust/releases/download/v0.8.5-explorer.1/winrust-explorer.json` |
+| [Disk](https://github.com/MANICX100/WinRust/releases/tag/v0.8.5-disk.1) | `scoop install https://github.com/MANICX100/WinRust/releases/download/v0.8.5-disk.1/winrust-disk.json` |
+| [Photo Viewer](https://github.com/MANICX100/WinRust/releases/tag/v0.8.5-photoview.1) | `scoop install https://github.com/MANICX100/WinRust/releases/download/v0.8.5-photoview.1/winrust-photoview.json` |
+| [Topbar](https://github.com/MANICX100/WinRust/releases/tag/v0.8.5-topbar.1) | `scoop install https://github.com/MANICX100/WinRust/releases/download/v0.8.5-topbar.1/winrust-topbar.json` |
+
+Start uses **Ctrl+Shift+Enter** to request administrator rights for the selected application. Packaged apps without an elevation command have that action disabled. Press **backtick** in the file list or on the WinRust desktop to open Windows Terminal there. Each preview release includes the test results and benchmark sources.
+
 <p align="center"><b>Your Windows, minus the bloat.</b><br>The taskbar, File Explorer, file search and Task Manager rebuilt in Rust: native, tiny and fast.</p>
 
 <p align="center">

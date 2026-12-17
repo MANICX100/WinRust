@@ -1,0 +1,39 @@
+name: Windows previews
+on:
+  push:
+    branches: [feat/start-admin-launch]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - package: topbar
+            revision: ${{ github.sha }}
+          - package: photoview
+            revision: v0.8.5-photoview.1
+          - package: rust-explorer
+            revision: v0.8.5-explorer.1
+          - package: wiztree
+            revision: v0.8.5-disk.1
+    env:
+      RUSTFLAGS: -C target-feature=+crt-static
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.revision }}
+          persist-credentials: false
+      - name: Build standalone Windows x64 preview
+        run: cargo build --locked --release -p ${{ matrix.package }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.package }}-windows-x64
+          path: target/release/${{ matrix.package }}.exe
+          if-no-files-found: error
+      - name: Run the package tests
+        run: cargo test --locked -p ${{ matrix.package }}

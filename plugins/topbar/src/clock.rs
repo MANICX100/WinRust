@@ -3,7 +3,11 @@
 
 use super::*;
 
+const ADVANCED: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
+const SECONDS: &str = "ShowSecondsInSystemClock";
+
 thread_local! {
+    pub(super) static SHOW_SECONDS: Cell<bool> = Cell::new(winrust_common::reg::get_dword(ADVANCED, SECONDS) == Some(1));
     pub(super) static DISCORD: RefCell<Vec<(HWND, u32)>> = const { RefCell::new(Vec::new()) }; // Discord windows with unread messages and how many
     pub(super) static CLOCK_CFG: Cell<(u64, (Option<i32>, Option<bool>))> = const { Cell::new((u64::MAX, (None, None))) };
 }
@@ -11,16 +15,25 @@ thread_local! {
 pub(super) unsafe fn clock_texts() -> (String, String) {
     let (off, h24) = clock_prefs();
     let t = display_now();
-    let (time, date) = clock_texts_for(&t, 0x0400, h24.unwrap_or(off.is_some()), mac() && i18n::style::glass_cfg().seconds);
+    let seconds = if mac() { i18n::style::glass_cfg().seconds } else { SHOW_SECONDS.get() };
+    let (time, date) = clock_texts_for(&t, 0x0400, h24.unwrap_or(off.is_some()), seconds);
     (time, date)
 }
 
-/// The time and the date as `locale` (an LCID) formats them: short time without seconds, short date.
+pub(super) fn toggle_seconds() {
+    let show = !SHOW_SECONDS.get();
+    if winrust_common::reg::set_dword(ADVANCED, SECONDS, u32::from(show)) {
+        SHOW_SECONDS.set(show);
+        unsafe { repaint_if_changed(BAR.load(Relaxed) as HWND, true) };
+    }
+}
+
+/// The time and the date as `locale` (an LCID) formats them.
 #[cfg(test)]
-pub(super) unsafe fn clock_texts_of(locale: u32) -> (String, String) {
+pub(super) unsafe fn clock_texts_of(locale: u32, seconds: bool) -> (String, String) {
     let mut t: SYSTEMTIME = zeroed();
     GetLocalTime(&mut t);
-    clock_texts_for(&t, locale, false, false)
+    clock_texts_for(&t, locale, false, seconds)
 }
 
 /// Time and date of a SYSTEMTIME; `h24` formats the time as HH:mm, whatever the locale's short time looks like.
