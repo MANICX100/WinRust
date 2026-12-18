@@ -1091,6 +1091,11 @@ fn main() {
             shot::edit(std::path::Path::new(&file)); // a picture in the editor a screenshot's notice opens
             return;
         }
+        // Keep ordinary Store launches at the session user's integrity level (upstream #686).
+        if let Some(id) = std::env::args().skip_while(|a| a != activate::ACTIVATE_ARG).nth(1) {
+            activate::activate_as_this_user(&id);
+            return;
+        }
         if std::env::args().any(|a| a == "--shot") {
             SetProcessDPIAware();
             let dc = GetDC(null_mut());
