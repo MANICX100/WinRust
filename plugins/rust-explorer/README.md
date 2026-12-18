@@ -1,7 +1,7 @@
 # WinRust Explorer preview
 
-[![Windows](https://img.shields.io/badge/Windows-x64-blue)](https://github.com/MANICX100/WinRust/releases/tag/v0.8.6-explorer.1)
-[![Release](https://img.shields.io/badge/preview-0.8.6--explorer.1-blue)](https://github.com/MANICX100/WinRust/releases/tag/v0.8.6-explorer.1)
+[![Windows](https://img.shields.io/badge/Windows-x64-blue)](https://github.com/MANICX100/WinRust/releases/tag/v0.8.6-explorer.2)
+[![Release](https://img.shields.io/badge/preview-0.8.6--explorer.2-blue)](https://github.com/MANICX100/WinRust/releases/tag/v0.8.6-explorer.2)
 [![Upstream CI](https://github.com/Lemxy/WinRust/actions/workflows/build.yml/badge.svg)](https://github.com/Lemxy/WinRust/actions/workflows/build.yml)
 [![Rust](https://img.shields.io/badge/Rust-2024-orange)](https://www.rust-lang.org/tools/install)
 [![License](https://img.shields.io/badge/license-MIT%20or%20Apache--2.0-green)](Cargo.toml)
@@ -10,10 +10,10 @@
 Install the standalone preview in PowerShell with [Scoop](https://scoop.sh/).
 
 ```powershell
-scoop install https://github.com/MANICX100/WinRust/releases/download/v0.8.6-explorer.1/winrust-explorer.json
+scoop install https://github.com/MANICX100/WinRust/releases/download/v0.8.6-explorer.2/winrust-explorer.json
 ```
 
-Run `winrust-explorer` twice to open two preview windows. The shortcut also opens a separate window. This package leaves your default shell and file associations alone. Remove it with `scoop uninstall winrust-explorer`.
+Run `winrust-explorer` twice to open two preview windows. After updating, reopen any older windows before dragging. A destination running a build from before right-button menus were added can move files immediately. The shortcut also opens a separate window. This package leaves your default shell and file associations alone. Remove it with `scoop uninstall winrust-explorer`.
 
 ## Right-button drag and drop
 
