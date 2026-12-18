@@ -1,7 +1,7 @@
 # WinRust file picker
 
-[![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011%20x64-0078d4)](https://github.com/MANICX100/WinRust/releases/tag/v0.8.6-picker.1)
-[![Release](https://img.shields.io/badge/preview-0.8.6--picker.1-blue)](https://github.com/MANICX100/WinRust/releases/tag/v0.8.6-picker.1)
+[![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011%20x64-0078d4)](https://github.com/MANICX100/WinRust/releases/tag/v0.8.6-picker.2)
+[![Release](https://img.shields.io/badge/preview-0.8.6--picker.2-blue)](https://github.com/MANICX100/WinRust/releases/tag/v0.8.6-picker.2)
 [![Build](https://github.com/Lemxy/WinRust/actions/workflows/build.yml/badge.svg)](https://github.com/Lemxy/WinRust/actions/workflows/build.yml)
 [![Rust](https://img.shields.io/badge/Rust-2024-orange)](https://www.rust-lang.org/tools/install)
 [![License](https://img.shields.io/badge/license-MIT%20or%20Apache--2.0-green)](Cargo.toml)
@@ -18,7 +18,7 @@ The workspace links the picker directly into WinTools (Notepad, media, subtitles
 Install the companion in PowerShell with [Scoop](https://scoop.sh/).
 
 ```powershell
-scoop install https://github.com/MANICX100/WinRust/releases/download/v0.8.6-picker.1/winrust-picker.json
+scoop install https://github.com/MANICX100/WinRust/releases/download/v0.8.6-picker.2/winrust-picker.json
 ```
 
 Run `winrust-picker` from a regular, non-elevated terminal to enable it in your desktop session. Run `winrust-picker --stop` to stop listening after the active picker closes. To remove it, stop it and run `scoop uninstall winrust-picker`. It does not add a startup task.
