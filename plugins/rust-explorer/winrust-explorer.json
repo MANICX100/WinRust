@@ -6,7 +6,7 @@
     "architecture": {
         "64bit": {
             "url": "https://github.com/MANICX100/WinRust/releases/download/v0.8.6-explorer.2/rust-explorer.exe",
-            "hash": "705c8930e55ca35ec87030085c24dec198d98ff744cdd7d3fe05a3bc83529d62"
+            "hash": "3faf540c8135a6829450803275d6aa38a3cf2abfcbbc368e57fd0705db419ab2"
         }
     },
     "bin": [["rust-explorer.exe", "winrust-explorer", "--new-window"]],
