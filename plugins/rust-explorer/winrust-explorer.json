@@ -1,0 +1,14 @@
+{
+    "version": "0.8.6-explorer.1",
+    "description": "WinRust Explorer preview for Windows x64 with right-button drag and drop",
+    "homepage": "https://github.com/MANICX100/WinRust/releases/tag/v0.8.6-explorer.1",
+    "license": "MIT OR Apache-2.0",
+    "architecture": {
+        "64bit": {
+            "url": "https://github.com/MANICX100/WinRust/releases/download/v0.8.6-explorer.1/rust-explorer.exe",
+            "hash": "1ad79bad85bbbb05016a8e353991e62bcb6df1ed9d52be03872b55ded5d6ec8a"
+        }
+    },
+    "bin": [["rust-explorer.exe", "winrust-explorer", "--new-window"]],
+    "shortcuts": [["rust-explorer.exe", "WinRust Explorer Preview", "--new-window"]]
+}
