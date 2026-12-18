@@ -1,12 +1,12 @@
 {
-    "version": "0.8.6-picker.2",
+    "version": "0.8.6-picker.3",
     "description": "Opt-in WinRust Open dialog companion for Windows x64 desktops",
-    "homepage": "https://github.com/MANICX100/WinRust/releases/tag/v0.8.6-picker.2",
+    "homepage": "https://github.com/MANICX100/WinRust/releases/tag/v0.8.6-picker.3",
     "license": "MIT OR Apache-2.0",
     "architecture": {
         "64bit": {
-            "url": "https://github.com/MANICX100/WinRust/releases/download/v0.8.6-picker.2/winrust-picker.exe",
-            "hash": "9c2438092315400af8394b6b98c8d163ce87743fbdcf72758cfdfd6e387218f7"
+            "url": "https://github.com/MANICX100/WinRust/releases/download/v0.8.6-picker.3/winrust-picker.exe",
+            "hash": "bc3612024cd56ed8c94e106bdf2b336421732a61b05eb5f9a69e62ab1341dbc4"
         }
     },
     "bin": "winrust-picker.exe",
